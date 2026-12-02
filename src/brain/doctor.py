@@ -124,9 +124,46 @@ def run_doctor(root: Path | None = None) -> DoctorReport:
     except Exception:
         pass
 
+    try:
+        from brain.active import (
+            DEFAULT_STALE_DAYS,
+            active_path,
+            age_days,
+            is_stale,
+            parse_updated_date,
+        )
+
+        ap = active_path(root)
+        if not ap.is_file():
+            report.warn("core/active.md missing — run `brain active --focus \"…\"`")
+        else:
+            text = ap.read_text(encoding="utf-8")
+            updated = parse_updated_date(text)
+            age = age_days(text)
+            report.info.append(
+                f"active_updated={updated.isoformat() if updated else '(none)'} "
+                f"age_days={age if age is not None else '(none)'}"
+            )
+            if is_stale(text, max_days=DEFAULT_STALE_DAYS):
+                report.warn(
+                    f"active focus stale (>{DEFAULT_STALE_DAYS}d) — "
+                    "do not trust ## Зараз; `brain active --focus \"…\"`"
+                )
+    except Exception as e:
+        report.warn(f"active check failed: {e}")
+
     cursor_skill = Path.home() / ".cursor" / "skills" / "brain" / "SKILL.md"
     if cursor_skill.is_file():
         report.info.append(f"cursor_skill={cursor_skill}")
+        try:
+            skill_text = cursor_skill.read_text(encoding="utf-8")
+            if "--focus" not in skill_text or "stale" not in skill_text.lower():
+                report.warn(
+                    "Cursor skill outdated (missing stale-guard / --focus) — "
+                    "run `brain agents install --cursor`"
+                )
+        except OSError as e:
+            report.warn(f"Cursor skill unreadable: {e}")
     else:
         report.warn("Cursor skill missing — run `brain agents install --cursor`")
 
